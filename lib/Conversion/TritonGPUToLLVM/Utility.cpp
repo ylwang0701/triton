@@ -1048,8 +1048,11 @@ lowerLocalLdSt(Location loc, MLIRContext *ctx,
   // partitioned)
   std::optional<int> maybeMaxVecElems;
   SmallVector<std::pair<unsigned, unsigned>> paddingShifts;
-  if (triton::gpu::isPaddedEncoding(srcTy.getEncoding())) {
-    maybeMaxVecElems = triton::gpu::getMinInterval(srcTy.getEncoding());
+  if (auto padded = triton::gpu::getPaddedEncoding(srcTy.getEncoding())) {
+    // Keep vectors within an interval and their physical starts aligned after
+    // padding. Both limits are in elements.
+    maybeMaxVecElems = std::min(padded.getMinInterval(),
+                                *llvm::min_element(padded.getPaddings()));
     auto bitwidth = getIntOrFloatOrPtrBitWidth(llvmElemTy);
     paddingShifts = getPaddedSharedShifts(srcTy.getEncoding(), bitwidth,
                                           /*offsetInBytes=*/true);

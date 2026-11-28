@@ -854,7 +854,8 @@ module attributes {"ttg.target" = "hip:gfx942", "ttg.num-ctas" = 1 : i32, "ttg.n
 // CHECK-NOT: llvm.load
 
 #blocked = #ttg.blocked<{sizePerThread = [1, 8], threadsPerWarp = [8, 8], warpsPerCTA = [8, 1], order = [1, 0]}>
-#shared = #ttg.padded_shared<[128:+4] {order = [1, 0], shape = [16, 32]}>
+// Eight f16 padding elements preserve 16-byte vector alignment.
+#shared = #ttg.padded_shared<[128:+8] {order = [1, 0], shape = [16, 32]}>
 #smem = #ttg.shared_memory
 #mma = #ttg.amd_mfma<{version = 4, warpsPerCTA = [2, 4], instrShape = [16, 16, 32], isTransposed = true}>
 module attributes {"ttg.target" = "hip:gfx942", "ttg.num-ctas" = 1 : i32, "ttg.num-warps" = 8 : i32, "ttg.threads-per-warp" = 64 : i32} {
@@ -911,7 +912,7 @@ module attributes {"ttg.target" = "hip:gfx942", "ttg.num-ctas" = 1 : i32, "ttg.n
     // CHECK: %[[SUBSLICE_CST2:.+]] = llvm.mlir.constant(2 : i32)
     // CHECK: %[[SUBSLICE_CST6:.+]] = llvm.mlir.constant(6 : i32)
     // CHECK: %[[SUBSLICE_CST0:.+]] = llvm.mlir.constant(0 : i32)
-    // CHECK: llvm.store {{.*}} : vector<8xf16>, !llvm.ptr<3>
+    // CHECK-COUNT-2: llvm.store {{.*}} <alignment = 8> : vector<4xf16>, !llvm.ptr<3>
     // CHECK-NOT: llvm.store
     %0 = ttg.local_alloc %arg0 : (tensor<32x32xf16, #blocked>) -> !ttg.memdesc<32x32xf16, #shared, #smem, mutable>
     %1 = ttg.memdesc_subslice %0 [16, 0]  : !ttg.memdesc<32x32xf16, #shared, #smem, mutable> -> !ttg.memdesc<16x32xf16, #shared, #smem, mutable, 32x32>

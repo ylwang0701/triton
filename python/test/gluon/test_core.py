@@ -4478,6 +4478,29 @@ def test_inline_with_amdgpu_dialect():
     assert compiled_kernel.asm["ttgir"].count("tt.func private") == 0
 
 
+@pytest.mark.parametrize("store_vec, load_vec", [(8, 1), (1, 8)])
+def test_padded_shared_layout_alignment(store_vec, load_vec, device):
+
+    @gluon.jit
+    def kernel(src, dst, SIZE: ttgl.constexpr, STORE_LAYOUT: ttgl.constexpr, LOAD_LAYOUT: ttgl.constexpr,
+               SHARED_LAYOUT: ttgl.constexpr):
+        src_offsets = ttgl.arange(0, SIZE, layout=STORE_LAYOUT)
+        dst_offsets = ttgl.arange(0, SIZE, layout=LOAD_LAYOUT)
+        smem = ttgl.allocate_shared_memory(ttgl.float16, [SIZE], SHARED_LAYOUT)
+        smem.store(ttgl.load(src + src_offsets))
+        ttgl.store(dst + dst_offsets, smem.load(LOAD_LAYOUT))
+
+    size = 4 * THREADS_PER_WARP * 8
+    store_layout = ttgl.BlockedLayout([store_vec], [THREADS_PER_WARP], [4], [0])
+    load_layout = ttgl.BlockedLayout([load_vec], [THREADS_PER_WARP], [4], [0])
+    shared_layout = ttgl.PaddedSharedLayout.with_identity_for([[64, 2]], [size], [0])
+    src = torch.arange(size, device=device, dtype=torch.float32).to(torch.float16)
+    dst = torch.empty_like(src)
+    kernel[(1, )](src, dst, size, store_layout, load_layout, shared_layout, num_warps=4)
+
+    torch.testing.assert_close(dst, src, rtol=0, atol=0)
+
+
 @pytest.mark.parametrize("interval_pairs", [[[32, 4]], [[16, 4]], [[16, 4], [64, 8]]])
 @pytest.mark.parametrize(
     "shared_layout",
